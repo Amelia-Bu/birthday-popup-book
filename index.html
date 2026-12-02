@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>生日快乐 · 一本会打开的立体书（演示版）</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #e6d9bd; }
+  body { -webkit-tap-highlight-color: transparent; }
+  canvas { display: block; position: fixed; inset: 0; width: 100% !important; height: 100% !important; touch-action: none; cursor: grab; }
+
+  .hint {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) rotate(-.6deg); z-index: 25;
+    font: 13px/1.5 "Songti SC", "STSong", Georgia, serif; color: #6b4a2a;
+    letter-spacing: .14em; pointer-events: none; transition: opacity .8s;
+    white-space: nowrap; padding: 9px 16px; border-radius: 2px;
+    background: linear-gradient(#fffdf4, #f6ead0);
+    box-shadow: 0 1px 0 rgba(120,90,50,.2), 0 6px 16px rgba(80,50,20,.18);
+  }
+  .hint.gone { opacity: 0; }
+
+  .act {
+    position: fixed; left: 18px; bottom: 24px; z-index: 25; pointer-events: none;
+    font: 12px/1 "Songti SC", "STSong", Georgia, serif; color: #6b4a2a;
+    letter-spacing: .22em; opacity: .62; transition: opacity .6s;
+    padding: 7px 11px; border-radius: 2px;
+    background: linear-gradient(#fffaf0, #f4e8cd);
+    box-shadow: 0 1px 0 rgba(120,90,50,.18), 0 4px 10px rgba(80,50,20,.12);
+    transform: rotate(-1deg);
+  }
+  .act.gone { opacity: 0; }
+
+  /* ---------- 彩带 ---------- */
+  #confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 30; }
+
+  /* ---------- 飘出来的提示 ---------- */
+  .toast {
+    position: fixed; left: 50%; top: 16%; transform: translate(-50%, 12px) rotate(-1.5deg);
+    padding: 14px 26px; z-index: 40; pointer-events: none;
+    font: 15px/1 "Songti SC", "STSong", Georgia, serif; letter-spacing: .3em; color: #4a2f16;
+    background: linear-gradient(#fffdf5, #f3e5c8);
+    box-shadow: 0 2px 0 rgba(140,105,60,.25), 0 12px 26px rgba(70,45,20,.25);
+    opacity: 0; transition: opacity .5s, transform .5s;
+    white-space: nowrap;
+  }
+  .toast.on { opacity: 1; transform: translate(-50%, 0) rotate(-1.5deg); }
+
+  /* ---------- 弹层 ---------- */
+  .modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 18px; }
+  .modal[hidden] { display: none; }
+  .backdrop { position: absolute; inset: 0; background: rgba(48, 30, 14, .58); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+  .sheet {
+    position: relative; width: min(94vw, 480px); max-height: 90vh; overflow: auto;
+    padding: 16px 16px 18px; border-radius: 2px;
+    background: linear-gradient(160deg, #fffdf4 0%, #fbf3df 55%, #f5e9cd 100%);
+    box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 18px 50px rgba(40,24,8,.45), 0 2px 0 rgba(150,110,60,.3);
+    transform: rotate(-.7deg); animation: pop .32s cubic-bezier(.2,.9,.3,1.1) both;
+    scrollbar-width: thin;
+  }
+  @keyframes pop { from { opacity: 0; transform: rotate(-.7deg) translateY(14px) scale(.96); } to { opacity: 1; transform: rotate(-.7deg) translateY(0) scale(1); } }
+  .sheet::before, .sheet::after {
+    content: ""; position: absolute; width: 74px; height: 22px; top: -7px;
+    background: rgba(232, 216, 176, .8); border-left: 1px dashed rgba(150,120,70,.35); border-right: 1px dashed rgba(150,120,70,.35);
+    box-shadow: 0 1px 2px rgba(120,90,50,.18);
+  }
+  .sheet::before { left: -18px; transform: rotate(-7deg); }
+  .sheet::after { right: -18px; transform: rotate(6deg); }
+
+  .x {
+    position: absolute; right: 8px; top: 6px; z-index: 3;
+    width: 30px; height: 30px; border: 0; border-radius: 50%; cursor: pointer;
+    background: transparent; color: #8a6a45; font: 22px/1 Georgia, serif;
+  }
+  .x:hover { background: rgba(150,115,70,.12); }
+
+  .frame { background: #fffaf0; padding: 8px 8px 0; box-shadow: 0 0 0 1px rgba(160,130,85,.25) inset; min-height: 260px; display: grid; place-items: center; }
+  .frame img { display: block; width: 100%; max-height: 62vh; object-fit: contain; background: #f0e6cf; }
+  .cap { display: flex; align-items: baseline; gap: 10px; padding: 12px 4px 4px; font-family: "Songti SC", "STSong", Georgia, serif; }
+  .cap .name { flex: 1; font-size: 15px; letter-spacing: .18em; color: #4a2f16; }
+  .cap .idx { font-size: 11px; letter-spacing: .18em; color: #9d8055; }
+
+  .nav {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 38px; height: 38px; border: 0; border-radius: 50%; cursor: pointer;
+    background: rgba(255,250,238,.9); color: #6b4a2a; font: 24px/1 Georgia, serif;
+    box-shadow: 0 2px 8px rgba(70,45,20,.25);
+  }
+  .nav:hover { background: #fff; }
+  .nav.prev { left: -6px; }
+  .nav.next { right: -6px; }
+
+  .letter-head { font: 13px/1 "Songti SC", serif; letter-spacing: .3em; color: #8a6a45; padding: 4px 2px 14px; border-bottom: 1px solid rgba(150,120,70,.28); }
+  .letter-body { padding: 18px 2px 8px; font: 16px/2.15 "KaiTi", "STKaiti", "Songti SC", serif; color: #3a2412; letter-spacing: .06em; }
+  .letter-body p { margin: 0 0 .25em; text-wrap: pretty; }
+  .letter-body p.gap { height: .9em; }
+  .letter-sign { text-align: right; font: 14px/1.8 "KaiTi", "STKaiti", serif; color: #8a5a34; padding: 10px 2px 4px; letter-spacing: .12em; }
+
+  .screen-frame {
+    position: relative; background: #1d2a2c; border-radius: 3px; overflow: hidden;
+    display: grid; place-items: center; min-height: 200px;
+    box-shadow: 0 2px 0 rgba(255,255,255,.5) inset, 0 0 0 6px #fdf6e4, 0 0 0 8px rgba(160,130,85,.35);
+  }
+  .screen-frame video { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; background: #1d2a2c; }
+  .video-miss { padding: 46px 18px; text-align: center; color: #e8e0c8; font: 13px/2 "Songti SC", serif; letter-spacing: .1em; }
+  .video-miss code { font-size: 12px; color: #e8a832; }
+
+
+  /* ---------- 背景音乐开关 ---------- */
+  .bgm-btn {
+    position: fixed; top: 14px; right: 14px; z-index: 26;
+    display: flex; align-items: center; gap: 7px;
+    padding: 8px 13px 8px 10px; border: 0; cursor: pointer;
+    font: 12px/1 "Songti SC", "STSong", Georgia, serif; color: #6b4a2a;
+    letter-spacing: .18em; -webkit-tap-highlight-color: transparent;
+    background: linear-gradient(#fffdf4, #f4e8cd);
+    box-shadow: 0 1px 0 rgba(120,90,50,.2), 0 5px 12px rgba(80,50,20,.16);
+    transform: rotate(1.2deg); opacity: .92;
+    transition: opacity .3s, box-shadow .3s;
+  }
+  .bgm-btn .note { position: relative; font-size: 15px; line-height: 1; display: inline-block; animation: bob 2.6s ease-in-out infinite; }
+  .bgm-btn.off { opacity: .5; }
+  .bgm-btn.off .note { animation: none; }
+  @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-7deg); } 50% { transform: translateY(-2px) rotate(7deg); } }
+
+  /* ---------- 开场：正在铺纸 ---------- */
+  #loader { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #e6d9bd; transition: opacity .9s ease; }
+  #loader.done { opacity: 0; pointer-events: none; }
+  .load-card {
+    padding: 22px 30px 20px; text-align: center; transform: rotate(-1.4deg);
+    background: linear-gradient(#fffdf4, #f5e9cd);
+    box-shadow: 0 2px 0 rgba(150,110,60,.28), 0 14px 34px rgba(70,45,20,.22);
+    font: 13px/2 "Songti SC", Georgia, serif; color: #6b4a2a; letter-spacing: .26em;
+  }
+  .load-card i { display: block; font-style: normal; font-size: 11px; color: #a5875e; letter-spacing: .2em; }
+  .load-dots span { display: inline-block; width: 5px; height: 5px; margin: 0 2px; border-radius: 50%; background: #c7a878; opacity: .3; animation: ld 1.2s infinite; }
+  .load-dots span:nth-child(2) { animation-delay: .2s; } .load-dots span:nth-child(3) { animation-delay: .4s; }
+  @keyframes ld { 0%,60%,100% { opacity: .22; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+
+  @media (max-width: 520px) {
+    .nav.prev { left: -2px; } .nav.next { right: -2px; }
+    .letter-body { font-size: 15px; line-height: 2.05; }
+  }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "./papercraft/" } }</script>
+</head>
+<body>
+<div id="loader">
+  <div class="load-card">
+    正在铺纸 · 剪纸 · 上色
+    <i class="load-dots"><span></span><span></span><span></span></i>
+  </div>
+</div>
+<div class="hint" id="hint">滚动 · 或按 ↓ 往前走 &nbsp;|&nbsp; 点照片、信纸、银幕都能打开</div>
+<div class="act" id="act">一 · 照片回忆</div>
+<canvas id="confetti"></canvas>
+<div class="toast" id="toast">愿望已许下 · 生日快乐</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="backdrop" data-close></div>
+  <div class="sheet">
+    <button class="x" data-close aria-label="关闭">×</button>
+
+    <div id="photoView">
+      <div class="frame"><img id="photoImg" alt=""></div>
+      <div class="cap"><span class="name" id="photoCap"></span><span class="idx" id="photoIdx"></span></div>
+      <button class="nav prev" id="prevBtn" aria-label="上一张">‹</button>
+      <button class="nav next" id="nextBtn" aria-label="下一张">›</button>
+    </div>
+
+    <div id="letterView" hidden>
+      <div class="letter-head" id="letterTo"></div>
+      <div class="letter-body" id="letterBody"></div>
+      <div class="letter-sign" id="letterSign"></div>
+    </div>
+
+    <div id="videoView" hidden>
+      <div class="screen-frame">
+        <video id="wishVideo" playsinline webkit-playsinline controls preload="none"></video>
+        <div class="video-miss" id="videoMiss" style="display:none">演示版不含影像<br>原版这里是一段生日祝福</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  addEventListener('error', (e) => {
+    document.title = 'ERR ' + (e.message || '') + ' | ' + (e.filename || '') + ':' + (e.lineno || '') + ' | ' + ((e.error && e.error.stack) || '');
+  });
+  addEventListener('unhandledrejection', (e) => { document.title = 'REJ ' + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason); });
+</script>
+<script type="module" src="./scene.js"></script>
+</body>
+</html>
