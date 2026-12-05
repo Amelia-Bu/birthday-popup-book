@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>一封需要口令的信</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    padding: 28px 20px;
+    background: radial-gradient(circle at 50% 12%, #f1e5c9, #e0d0b0 70%);
+    font-family: "Songti SC", "STSong", "KaiTi", Georgia, serif;
+    color: #6b4a2a; -webkit-tap-highlight-color: transparent;
+  }
+  .card {
+    position: relative; width: 100%; max-width: 392px;
+    padding: 46px 30px 34px;
+    background: linear-gradient(#fffdf4, #f5e9cf);
+    box-shadow: 0 2px 0 rgba(120,90,50,.22), 0 22px 46px rgba(80,50,20,.26);
+    transform: rotate(-.7deg);
+    text-align: center;
+  }
+  .tape {
+    position: absolute; width: 116px; height: 30px; top: -15px; left: 50%; margin-left: -58px;
+    background: rgba(226,196,138,.72); transform: rotate(-2deg);
+    box-shadow: 0 1px 3px rgba(90,60,20,.18);
+  }
+  h1 { font-size: 21px; font-weight: 500; letter-spacing: .18em; margin-bottom: 10px; }
+  .sub { font-size: 13px; color: #a08256; letter-spacing: .1em; line-height: 1.9; margin-bottom: 26px; }
+  input {
+    width: 100%; padding: 12px 14px; margin-bottom: 14px;
+    border: 1.5px solid rgba(160,120,70,.36); background: #fffdf6;
+    font: 15px/1 "Menlo", "Consolas", monospace; color: #6b4a2a;
+    letter-spacing: .12em; text-align: center; outline: 0;
+  }
+  input:focus { border-color: rgba(160,120,70,.72); }
+  button {
+    width: 100%; padding: 12px; border: 0; cursor: pointer;
+    background: linear-gradient(#e8cf9c, #dcbe85); color: #5d4023;
+    font: 14px/1 "Songti SC", "STSong", Georgia, serif; letter-spacing: .24em;
+    box-shadow: 0 1px 0 rgba(120,90,50,.3), 0 4px 10px rgba(90,60,20,.16);
+  }
+  button:active { transform: translateY(1px); }
+  button[disabled] { opacity: .55; cursor: default; }
+  .msg { min-height: 20px; margin-top: 16px; font-size: 12.5px; letter-spacing: .06em; color: #b4553f; }
+  .result { display: none; margin-top: 4px; }
+  .result.on { display: block; }
+  .link {
+    display: block; margin: 8px 0 14px; padding: 14px 12px;
+    background: #fffdf6; border: 1.5px solid rgba(160,120,70,.36);
+    font: 13px/1.6 "Menlo", "Consolas", monospace; color: #7c5a33;
+    word-break: break-all; text-decoration: none;
+  }
+  .foot { margin-top: 22px; font-size: 12.5px; color: #9c7c50; letter-spacing: .1em; line-height: 1.9; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="tape"></div>
+  <h1>一 封 需 要 口 令 的 信</h1>
+  <div class="sub">写下那串只有我们知道的字<br>信就会打开</div>
+
+  <div id="ask">
+    <input id="pw" type="password" autocomplete="off" placeholder="口令" enterkeyhint="go">
+    <button id="go">打 开</button>
+  </div>
+
+  <div id="res" class="result">
+    <div class="sub" style="margin-bottom:6px">收件人：你</div>
+    <a class="link" id="lnk" href="#" rel="noopener">—</a>
+    <button id="copy">复 制 链 接</button>
+  </div>
+
+  <div class="msg" id="msg"></div>
+  <div class="foot" id="foot">错误的口令，信不会开</div>
+</div>
+
+<script>
+  const SALT = "CE6h86HsxN1pCg9od9dgXQ==", IV = "J/6GwtKUfyIwzezN", CT = "Vo6556thwFEOw520b3OZqbQh7i0IP0XwZElieeRfc+fqdgXxJhDqZ+hvfXuu0rxY/T6HMM1/gry+hZjxUMZRkLlTx5SK+ibzvql5vCY9552rCVGa";
+  const $ = (id) => document.getElementById(id);
+
+  const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
+
+  async function open() {
+    const pw = $('pw').value.trim();
+    if (!pw) { $('msg').textContent = '先写口令'; return; }
+    const btn = $('go');
+    btn.disabled = true; $('msg').textContent = '正在打开…';
+    try {
+      const raw = new TextEncoder().encode(pw);
+      const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']);
+      const key = await crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: b64d(SALT), iterations: 150000, hash: 'SHA-256' },
+        base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']
+      );
+      const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(IV) }, key, b64d(CT));
+      const url = new TextDecoder().decode(pt);
+      $('lnk').href = url;
+      $('lnk').textContent = url;
+      $('ask').style.display = 'none';
+      $('res').classList.add('on');
+      $('msg').textContent = '';
+      $('foot').textContent = '只给收信的人看';
+    } catch (e) {
+      $('msg').textContent = '口令不对，再想想';
+      $('pw').value = '';
+      $('pw').focus();
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  $('go').addEventListener('click', open);
+  $('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+
+  $('copy').addEventListener('click', async () => {
+    const t = $('lnk').textContent;
+    try { await navigator.clipboard.writeText(t); $('msg').textContent = '已复制'; }
+    catch (e) {
+      const r = document.createRange(); r.selectNode($('lnk'));
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      $('msg').textContent = '长按上面那行复制';
+    }
+  });
+</script>
+</body>
+</html>
