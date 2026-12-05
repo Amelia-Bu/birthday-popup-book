@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>生日书 · 需要口令</title>
+<meta name="robots" content="noindex">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    padding: 28px 20px;
+    background: radial-gradient(circle at 50% 12%, #f1e5c9, #e0d0b0 70%);
+    font-family: "Songti SC", "STSong", "KaiTi", Georgia, serif;
+    color: #6b4a2a; -webkit-tap-highlight-color: transparent;
+  }
+  .card {
+    position: relative; width: 100%; max-width: 392px;
+    padding: 46px 30px 34px;
+    background: linear-gradient(#fffdf4, #f5e9cf);
+    box-shadow: 0 2px 0 rgba(120,90,50,.22), 0 22px 46px rgba(80,50,20,.26);
+    transform: rotate(-.7deg);
+    text-align: center;
+  }
+  .tape {
+    position: absolute; width: 116px; height: 30px; top: -15px; left: 50%; margin-left: -58px;
+    background: rgba(226,196,138,.72); transform: rotate(-2deg);
+    box-shadow: 0 1px 3px rgba(90,60,20,.18);
+  }
+  h1 { font-size: 21px; font-weight: 500; letter-spacing: .18em; margin-bottom: 10px; }
+  .sub { font-size: 13px; color: #a08256; letter-spacing: .1em; line-height: 1.9; margin-bottom: 24px; }
+  input {
+    width: 100%; padding: 12px 14px; margin-bottom: 14px;
+    border: 1.5px solid rgba(160,120,70,.36); background: #fffdf6;
+    font: 15px/1 "Songti SC", "STSong", Georgia, serif; color: #6b4a2a;
+    letter-spacing: .18em; text-align: center; outline: 0;
+    -webkit-appearance: none; appearance: none;
+  }
+  input:focus { border-color: rgba(160,120,70,.72); }
+  button {
+    width: 100%; padding: 12px; border: 0; cursor: pointer;
+    background: linear-gradient(#e8cf9c, #dcbe85); color: #5d4023;
+    font: 14px/1 "Songti SC", "STSong", Georgia, serif; letter-spacing: .24em;
+    box-shadow: 0 1px 0 rgba(120,90,50,.3), 0 4px 10px rgba(90,60,20,.16);
+  }
+  button:active { transform: translateY(1px); }
+  button[disabled] { opacity: .55; cursor: default; }
+  .msg { min-height: 20px; margin-top: 14px; font-size: 12.5px; letter-spacing: .06em; color: #b4553f; }
+  .msg.ok { color: #6f7a45; }
+  .hint { margin-top: 18px; font-size: 12px; color: #a89272; letter-spacing: .08em; line-height: 1.9; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="tape"></div>
+  <h1>生日书</h1>
+  <div class="sub">这一本里放着真的照片、声音和影像。<br>念对那句话，书才会打开。</div>
+
+  <form id="f" autocomplete="off">
+    <input id="pw" type="password" inputmode="text" placeholder="口令" aria-label="口令" autocapitalize="off" spellcheck="false">
+    <button id="go" type="submit">翻 开</button>
+  </form>
+
+  <div class="msg" id="msg"></div>
+  <div class="hint">提示：四个字，是对过生日的人说的那句话。</div>
+</div>
+
+<script>
+(function () {
+  var SALT = "EIFW1cnvsY9RcluH1bKh1w==";        // base64，16 字节
+  var ITER = 200000;          // PBKDF2 迭代次数
+  var CHECK = "X7PO20vHNFPHE4jOgUQFzZdfTmePgbII3ZrcQyMGIJeiJG0ZFpxFKqh+PMM=";      // base64(iv 12 字节 || 密文 + tag)
+  var TTL = 12 * 60 * 60 * 1000;
+
+  var f = document.getElementById('f');
+  var pw = document.getElementById('pw');
+  var go = document.getElementById('go');
+  var msg = document.getElementById('msg');
+
+  function b64(s) {
+    var bin = atob(s), n = bin.length, a = new Uint8Array(n);
+    for (var i = 0; i < n; i++) a[i] = bin.charCodeAt(i);
+    return a;
+  }
+
+  function say(t, ok) {
+    msg.textContent = t;
+    msg.className = 'msg' + (ok ? ' ok' : '');
+  }
+
+  function openDB() {
+    return new Promise(function (res, rej) {
+      var r = indexedDB.open('book-vault', 1);
+      r.onupgradeneeded = function () { try { r.result.createObjectStore('k'); } catch (_) {} };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+  }
+
+  function save(obj) {
+    return openDB().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction('k', 'readwrite');
+        tx.objectStore('k').put(obj, 'key');
+        tx.oncomplete = function () { res(true); };
+        tx.onerror = function () { rej(tx.error); };
+      });
+    });
+  }
+
+  function derive(pass) {
+    var enc = new TextEncoder();
+    return crypto.subtle.importKey('raw', enc.encode(pass), { name: 'PBKDF2' }, false, ['deriveBits'])
+      .then(function (km) {
+        return crypto.subtle.deriveBits(
+          { name: 'PBKDF2', salt: b64(SALT), iterations: ITER, hash: 'SHA-256' }, km, 256);
+      });
+  }
+
+  function unlock(pass) {
+    return derive(pass).then(function (raw) {
+      var c = b64(CHECK);
+      return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['decrypt'])
+        .then(function (k) {
+          return crypto.subtle.decrypt({ name: 'AES-GCM', iv: c.subarray(0, 12) }, k, c.subarray(12))
+            .then(function (probe) {
+              var text = new TextDecoder().decode(probe);
+              if (text !== 'birthday-book-v1') throw new Error('bad');
+              return raw;
+            });
+        });
+    });
+  }
+
+  function waitController() {
+    if (navigator.serviceWorker.controller) return Promise.resolve();
+    return new Promise(function (res) {
+      var done = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!done) { done = true; res(); }
+      });
+      setTimeout(function () { if (!done) { done = true; res(); } }, 4000);
+    });
+  }
+
+  function enter(raw) {
+    var host = ('serviceWorker' in navigator) && navigator.serviceWorker;
+    if (!host) return Promise.reject(new Error('本浏览器不支持离线解密，请用 Safari 或 Chrome 打开'));
+    return save({ raw: raw, ts: Date.now() })
+      .then(function () {
+        return navigator.serviceWorker.register('./vault-sw.js', { scope: './' });
+      })
+      .then(function (reg) { return navigator.serviceWorker.ready.then(function () { return reg; }); })
+      .then(function (reg) {
+        return waitController().then(function () {
+          var w = reg.active || navigator.serviceWorker.controller;
+          if (w) w.postMessage({ type: 'key', raw: raw });
+          return true;
+        });
+      });
+  }
+
+  var busy = false;
+  function submit(pass) {
+    if (busy) return;
+    busy = true; go.disabled = true;
+    say('正在核对……', true);
+    unlock(pass)
+      .then(function (raw) {
+        say('口令正确，正在翻页……', true);
+        return enter(raw);
+      })
+      .then(function () {
+        location.replace('./book/index.html');
+      })
+      .catch(function (err) {
+        busy = false; go.disabled = false;
+        say(err && err.message && err.message !== 'bad' ? err.message : '口令不对，再想想～');
+        pw.select && pw.select();
+      });
+  }
+
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = (pw.value || '').trim();
+    if (!v) { say('先写一句口令吧'); return; }
+    submit(v);
+  });
+
+  // 本机自检（只在 localhost 生效，线上是死代码）：?selftest=1&pw=xxx
+  var q = new URLSearchParams(location.search);
+  var local = /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
+  if (q.get('selftest') === '1' && local) {
+    var log = [];
+    var step = function (s) { log.push(s); document.title = 'ST ' + log.join(' | '); };
+    step('start');
+    var pass = q.get('pw') || '';
+    unlock(pass)
+      .then(function (raw) { step('unlocked'); return enter(raw); })
+      .then(function () { step('entered'); return fetch('./book/index.html'); })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          step('html ' + r.status + ' len' + t.length + ' canvas' + /<canvas/i.test(t));
+          return fetch('./book/assets/photos/t/01.jpg');
+        });
+      })
+      .then(function (r) { return r.arrayBuffer().then(function (b) { step('photo ' + b.byteLength); }); })
+      .then(function () { return fetch('./book/scene.js'); })
+      .then(function (r) { return r.text().then(function (t) { step('js ' + r.status + ' len' + t.length); }); })
+      .then(function () {
+        return fetch('./book/assets/video/wish.mp4', { headers: { Range: 'bytes=0-1023' } });
+      })
+      .then(function (r) {
+        var cr = r.headers.get('content-range') || '-';
+        return r.arrayBuffer().then(function (b) { step('range ' + r.status + ' ' + cr + ' got' + b.byteLength); });
+      })
+      .then(function () { step('DONE ok'); })
+      .catch(function (err) { step('ERR ' + (err && err.message)); });
+  }
+})();
+</script>
+</body>
+</html>
