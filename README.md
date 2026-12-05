@@ -60,6 +60,12 @@ npx serve .
 
 演示链接，已部署在GitHub pages :https://amelia-bu.github.io/birthday-popup-book/
 
+完整版（真实照片、声音与影像）也部署在同一站点，但内容全部以密文存放，需要口令才能打开：
+
+<https://amelia-bu.github.io/birthday-popup-book/real.html>
+
+它用的是一枚很朴素的"门闩"：页面上只有口令派生的 PBKDF2 密钥和一段校验密文，`book/` 目录里全是 `.enc`，口令正确后由 Service Worker 现解现给，磁盘上永远没有明文。
+
 ## 操作
 
 - **滚动 / 上下滑动**：镜头沿纸路往前走，每一幕的纸片依次立起来
