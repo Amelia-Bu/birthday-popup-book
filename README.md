@@ -58,6 +58,8 @@ npx serve .
 
 然后打开 <http://127.0.0.1:8080>。部署到 GitHub Pages / Vercel / 任意静态托管也可以，不需要后端。
 
+演示链接，已部署在GitHub pages :https://amelia-bu.github.io/birthday-popup-book/
+
 ## 操作
 
 - **滚动 / 上下滑动**：镜头沿纸路往前走，每一幕的纸片依次立起来
